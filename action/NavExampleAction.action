@@ -1,0 +1,13 @@
+# Goal
+geometry_msgs/Pose goal_pose
+float64 expected_speed
+
+---
+# Result
+bool reached
+float64 total_time
+
+---
+# Feedback
+float64 distance_remaining
+string current_status
