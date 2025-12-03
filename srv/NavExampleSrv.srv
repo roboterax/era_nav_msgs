@@ -1,8 +1,0 @@
-# Request part
-geometry_msgs/Pose target_pose
-float64 speed
-
----
-# Response part
-bool success
-string message

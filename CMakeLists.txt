@@ -17,18 +17,24 @@ find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 
+# Python dependencies
+find_package(ament_cmake_python REQUIRED)
+
 # Define interface files
-set(MSG_FILES
-    msg/NavExampleMsg.msg
+file(GLOB_RECURSE MSG_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
+    msg/*.msg
 )
+message(STATUS "Found msg files: ${MSG_FILES}")
 
-set(SRV_FILES
-    srv/NavExampleSrv.srv
+file(GLOB_RECURSE SRV_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
+    srv/*.srv
 )
+message(STATUS "Found srv files: ${SRV_FILES}")
 
-set(ACTION_FILES
-    action/NavExampleAction.action
+file(GLOB_RECURSE ACTION_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
+    action/*.action
 )
+message(STATUS "Found action files: ${ACTION_FILES}")
 
 # Generate interfaces with dependencies
 rosidl_generate_interfaces(${PROJECT_NAME}
@@ -37,6 +43,9 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   ${ACTION_FILES}
   DEPENDENCIES builtin_interfaces action_msgs geometry_msgs nav_msgs std_msgs
 )
+
+# Install python modules
+ament_python_install_package(era_nav_pyclient)
 
 # Export runtime dependencies
 ament_export_dependencies(rosidl_default_runtime)
