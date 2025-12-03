@@ -392,6 +392,25 @@ NavToGlobalNode <node-id>  # 当 node-id (一个数字) 已知时，可以直接
 
 实际部署时，应该用第二种执行方式（基于站点 id），因为站点 id 是唯一的。name 等业务属性的存在与否、值是否唯一，由开发者根据实际业务需求自行定义和管理。
 
+**导航控制指令转发**：
+
+导航服务层会发布 `geometry_msgs.msg.TwistStamped` 类型的 topic `/era_nav/cmd_vel` 作为导航控制指令，控制机器人移动。
+
+但机器人 locomotion 模块所订阅的控制指令通常并不是 `/era_nav/cmd_vel`，开发者一般需要将 `/era_nav/cmd_vel` 转发到机器人 locomotion 模块所订阅的 topic 上，才能使机器人按照导航服务层的指令进行导航。
+
+例如，对于 Q5 机器人，locomotion 模块订阅的 topic 是 `/wr1_base_drive_controller/cmd_vel`，因此需要将 `/era_nav/cmd_vel` 的消息转发到 `/wr1_base_drive_controller/cmd_vel` 上。
+
+为了方便开发者快速运行导航 Demo，我们提供了一些现成的脚本，用于自动转发 `/era_nav/cmd_vel` 指令给 locomotion 模块。比如，对于 Q5 机器人，开发者可以执行如下命令来启动导航控制指令的自动转发：
+
+```bash
+ros2 run era_nav_msgs q5_nav_cmd_relay
+```
+
+但生产环境中，我们建议开发者自己控制 `/era_nav/cmd_vel` 的转发，这样可以在必要时拦截 `/era_nav/cmd_vel` 指令，切断导航服务层对机器人的控制。比如，紧急情况下用户希望遥控介入时，可以拦截 `/era_nav/cmd_vel` 指令，把机器人控制权交给用户。
+
+> 注意，机器人正常导航过程中，需要关闭机器人的遥控器，否则遥控器指令会与导航指令冲突，导致机器人无法正常导航。
+
+
 #### 取消当前导航
 
 导航过程中，保留开启导航时用的终端，按 Ctrl+C 可以取消当前导航。

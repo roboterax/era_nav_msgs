@@ -47,6 +47,13 @@ rosidl_generate_interfaces(${PROJECT_NAME}
 # Install python modules
 ament_python_install_package(era_nav_pyclient)
 
+# Install scripts
+file(GLOB_RECURSE SCRIPT_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} scripts/*)
+install(PROGRAMS
+  ${SCRIPT_FILES}
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 # Export runtime dependencies
 ament_export_dependencies(rosidl_default_runtime)
 ament_export_dependencies(builtin_interfaces)

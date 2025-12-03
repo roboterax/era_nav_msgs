@@ -385,6 +385,26 @@ The first execution method (based on attribute key-value pairs) is just for conv
 
 In actual deployment, the second method (using station id) should be used, as station ids are unique. The existence and uniqueness of attributes like name are managed by the developer as per the business requirements.
 
+
+**Navigation Command Forwarding**:
+
+The navigation service layer will publish navigation control commands using the `geometry_msgs.msg.TwistStamped` type topic `/era_nav/cmd_vel`, which controls the robot's movement.
+
+However, the robot's locomotion module typically subscribes to a topic other than `/era_nav/cmd_vel`. Developers generally need to forward the `/era_nav/cmd_vel` message to the topic subscribed to by the robot's locomotion module to allow the robot to navigate according to the navigation service layer's commands.
+
+For example, for the Q5 robot, the locomotion module subscribes to the topic `/wr1_base_drive_controller/cmd_vel`, so the messages from `/era_nav/cmd_vel` need to be forwarded to `/wr1_base_drive_controller/cmd_vel`.
+
+To help developers quickly run the navigation demo, we provide ready-made scripts for automatically forwarding the `/era_nav/cmd_vel` control command to the locomotion module. For instance, for the Q5 robot, developers can run the following command to start the automatic forwarding of the navigation control command:
+
+```bash
+ros2 run era_nav_msgs q5_nav_cmd_relay
+```
+
+However, in production environments, we recommend that developers control the forwarding of `/era_nav/cmd_vel` themselves. This allows for the interception of `/era_nav/cmd_vel` commands when necessary, cutting off the navigation service layer's control over the robot. For example, in an emergency, if a user wishes to take manual control, the `/era_nav/cmd_vel` commands can be intercepted, and the control of the robot can be handed over to the user.
+
+> Note: During normal navigation, ensure that the robot's remote controller is turned off, as remote controller commands will conflict with navigation commands, preventing the robot from navigating properly.
+
+
 #### Cancel Current Navigation
 
 During navigation, keep the terminal where navigation was initiated open. Press Ctrl+C to cancel the current navigation.
