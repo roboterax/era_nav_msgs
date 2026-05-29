@@ -17,6 +17,9 @@ class NavMapOpClient(Node):
     super().__init__(node_name)
     self._client = self.create_client(NavMapOp, '/era_nav/nav_map_op')
     self._interrupt_flag = False
+    self.spin_self_while_waiting = False  # Not recommended to enable this!
+                                          # Useful for synchronous calls (e.g. wait_for_result()) without
+                                          # an external thread spinning the node, which is not recommended.
 
   def req_load_map(self,
                    map_name: str,
@@ -145,9 +148,9 @@ class NavMapOpClient(Node):
   def wait_for_response(self,
                         resp_future,
                         timeout_sec=-1,
-                        poll=0.05,
+                        wait_interval=0.05,
                         print_response=False):
-    if self._wait_future(resp_future, timeout_sec, poll):
+    if self._wait_future(resp_future, timeout_sec, wait_interval):
       return self._return_and_log_response(resp_future.result())
     else:
       return None
@@ -189,27 +192,41 @@ class NavMapOpClient(Node):
       resp_future.add_done_callback(done_cb)
     return resp_future
 
-  def _wait_for_server(self, timeout_sec=-1, poll=0.05):
+  def _wait_a_while(self, wait_interval=0.05):
+    if self.spin_self_while_waiting:
+      if self.executor is not None:
+        print("Warning: NavMapOpClient.executor is already set! The spin loop should be run in a separate thread for correct behavior. (spin_self_while_waiting is ignored)")
+        time.sleep(wait_interval)
+      else:
+        start_time = time.time()
+        rest_time = wait_interval
+        while rclpy.ok() and (not self.has_interrupt()):
+          rclpy.spin_once(self, timeout_sec=rest_time)
+          rest_time = wait_interval - (time.time() - start_time)
+          if rest_time <= 0:
+            break
+    else:
+      time.sleep(wait_interval)
+
+  def _wait_for_server(self, timeout_sec=-1, wait_interval=0.05):
     start_time = time.time()
     while rclpy.ok() and (not self.has_interrupt()):
-      if self._client.wait_for_service(timeout_sec=poll):
+      if self._client.wait_for_service(timeout_sec=0):
         return True
-      rclpy.spin_once(self, timeout_sec=0)
+      self._wait_a_while(wait_interval)
       if timeout_sec > 0 and (time.time() - start_time) > timeout_sec:
         break
     return False
 
-  def _wait_future(self, future, timeout_sec=-1, poll=0.05):
+  def _wait_future(self, future, timeout_sec=-1, wait_interval=0.05):
     # rclpy.spin_until_future_complete(self, future)  # blocking
     start_time = time.time()
     while rclpy.ok() and (not future.done()) and (not self.has_interrupt()):
       if timeout_sec > 0 and (time.time() - start_time) > timeout_sec:
         break
-      rclpy.spin_once(self, timeout_sec=poll)
+      self._wait_a_while(wait_interval)
 
-    rclpy.spin_once(
-        self, timeout_sec=poll
-    )  # Wait a bit more to make sure the done callback is called
+    self._wait_a_while(wait_interval)  # Wait a bit more to make sure the done callback is called
     return future.done()
 
   @staticmethod

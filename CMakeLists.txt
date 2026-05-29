@@ -14,6 +14,7 @@ find_package(rosidl_default_generators REQUIRED)
 find_package(builtin_interfaces REQUIRED)
 find_package(action_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
+find_package(sensor_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 
@@ -41,7 +42,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   ${MSG_FILES}
   ${SRV_FILES}
   ${ACTION_FILES}
-  DEPENDENCIES builtin_interfaces action_msgs geometry_msgs nav_msgs std_msgs
+  DEPENDENCIES builtin_interfaces action_msgs geometry_msgs sensor_msgs nav_msgs std_msgs
 )
 
 # Install python modules
@@ -59,6 +60,7 @@ ament_export_dependencies(rosidl_default_runtime)
 ament_export_dependencies(builtin_interfaces)
 ament_export_dependencies(action_msgs)
 ament_export_dependencies(geometry_msgs)
+ament_export_dependencies(sensor_msgs)
 ament_export_dependencies(nav_msgs)
 ament_export_dependencies(std_msgs)
 

@@ -10,6 +10,9 @@ from rclpy.action import ActionClient
 from rclpy.executors import SingleThreadedExecutor
 from geometry_msgs.msg import (PoseStamped, Pose, Point)
 from era_nav_msgs.action import Navigate
+from .NavFeedbackTTSSugestion import NavFeedbackTTSSuggestion
+
+
 
 
 class NavActionClient(Node):
@@ -20,6 +23,9 @@ class NavActionClient(Node):
     self.goal_handle = None  # keep the handle for cancel
     self.result_future = None
     self._interrupt_flag = False
+    self.spin_self_while_waiting = False  # Not recommended to enable this!
+                                          # Useful for synchronous calls (e.g. wait_for_result()) without
+                                          # an external thread spinning the node, which is not recommended.
 
   def is_busy(self):
     return (self.goal_handle is not None)
@@ -179,9 +185,9 @@ class NavActionClient(Node):
     )  # We've finish the action, reset the client so that we can send a new request.
     return self._return_and_log_result(result_msg, print_result=print_result)
 
-  def wait_for_result(self, timeout_sec=-1, poll=0.05, print_result=False):
+  def wait_for_result(self, timeout_sec=-1, wait_interval=0.05, print_result=False):
     if self.result_future and self._wait_future(self.result_future,
-                                                timeout_sec, poll):
+                                                timeout_sec, wait_interval):
       result_msg = self.result_future.result()
       self._reset(
       )  # We've finish the action, reset the client so that we can send a new request.
@@ -282,28 +288,43 @@ class NavActionClient(Node):
 
     return res
 
-  def _wait_for_server(self, timeout_sec=-1, poll=0.05):
+  def _wait_a_while(self, wait_interval=0.05):
+    if self.spin_self_while_waiting:
+      if self.executor is not None:
+        print("Warning: NavActionClient.executor is already set! The spin loop should be run in a separate thread for correct behavior. (spin_self_while_waiting is ignored)")
+        time.sleep(wait_interval)
+      else:
+        start_time = time.time()
+        rest_time = wait_interval
+        while rclpy.ok() and (not self.has_interrupt()):
+          rclpy.spin_once(self, timeout_sec=rest_time)
+          rest_time = wait_interval - (time.time() - start_time)
+          if rest_time <= 0:
+            break
+    else:
+      time.sleep(wait_interval)
+
+  def _wait_for_server(self, timeout_sec=-1, wait_interval=0.05):
     start_time = time.time()
     while rclpy.ok() and (not self.has_interrupt()):
       if self._client.wait_for_server(timeout_sec=0):
         return True
-      rclpy.spin_once(self, timeout_sec=poll)
+      self._wait_a_while(wait_interval)
       if timeout_sec > 0 and (time.time() - start_time) > timeout_sec:
         return False
     return False
 
-  def _wait_future(self, future, timeout_sec=-1, poll=0.05):
+  def _wait_future(self, future, timeout_sec=-1, wait_interval=0.05):
     # rclpy.spin_until_future_complete(self, future)  # blocking
     start_time = time.time()
     while rclpy.ok() and (not future.done()) and (not self.has_interrupt()):
       if timeout_sec > 0 and (time.time() - start_time) > timeout_sec:
         break
-      rclpy.spin_once(self, timeout_sec=poll)
+      self._wait_a_while(wait_interval)
 
-    rclpy.spin_once(
-        self, timeout_sec=poll
-    )  # Wait a bit more to make sure the done callback is called
-    return future.done()
+    done = future.done()
+    self._wait_a_while(wait_interval) # Wait a bit more to make sure the done callback is called?
+    return done
 
   @staticmethod
   def _default_feedback_cb(feedback_msg):
@@ -334,6 +355,7 @@ class NavActionClient(Node):
   @staticmethod
   def _set_advanced_params(nav_req, advanced_params):
     # First set default values
+    nav_req.max_detour_radius = -1.0
     nav_req.parking_position_tolerance = -1.0
     nav_req.parking_angle_tolerance = -1.0
     nav_req.max_speed = -1.0
@@ -344,6 +366,8 @@ class NavActionClient(Node):
 
     # Then override with user-provided values
     if advanced_params is not None:
+      if "max_detour_radius" in advanced_params:
+        nav_req.max_detour_radius = advanced_params["max_detour_radius"]
       if "parking_position_tolerance" in advanced_params:
         nav_req.parking_position_tolerance = advanced_params[
             "parking_position_tolerance"]
@@ -364,7 +388,6 @@ class NavActionClient(Node):
 
 
 ########### Demos ###########
-
 
 def print_usage():
   print("Usage:  (start-cmd = 'python[3] -m era_nav_pyclient.NavActionClient')")
@@ -403,13 +426,26 @@ def wait_req_success(client: NavActionClient,
   return client.is_req_success(client.get_latest_result())
 
 
+_my_nav_fb_tts_suggestion = NavFeedbackTTSSuggestion()
+
+def _my_nav_fb_cb(feedback_msg):
+  fb = feedback_msg.feedback
+  # Print feedback
+  print(f"Navigation Feedback callback: {fb}")
+
+  global _my_nav_fb_tts_suggestion
+  tts_suggestion = _my_nav_fb_tts_suggestion.feed(fb)
+  if tts_suggestion:
+    print(f"[***TTS suggestion***]: {tts_suggestion}")
+
+
 def nav_to_global_node(client: NavActionClient,
                        node_id=None,
                        attr=None,
                        value=None):
   return wait_req_success(
       client,
-      client.req_nav_to_global_node(node_id=node_id, attr=attr, value=value))
+      client.req_nav_to_global_node(node_id=node_id, attr=attr, value=value, feedback_cb=_my_nav_fb_cb))
 
 
 def nav_to_global_node_demo(client: NavActionClient, args):
@@ -432,7 +468,7 @@ def nav_to_global_node_demo(client: NavActionClient, args):
 
 def nav_to_global_pose_demo(client: NavActionClient, args):
   # The goal pose needs to be provided externally (e.g. from rviz)
-  accepted = client.req_nav_to_global_pose()
+  accepted = client.req_nav_to_global_pose(feedback_cb=_my_nav_fb_cb)
   if accepted:
     print("Please provide a goal pose externally (e.g. from rviz) ...")
     ok = wait_req_success(client)
@@ -446,7 +482,7 @@ def nav_to_global_pose_demo(client: NavActionClient, args):
 
 def nav_to_local_pose_demo(client: NavActionClient, args):
   # The goal pose needs to be provided externally (e.g. from rviz)
-  accepted = client.req_nav_to_local_pose()
+  accepted = client.req_nav_to_local_pose(feedback_cb=_my_nav_fb_cb)
   if accepted:
     print("Please provide a goal pose externally (e.g. from rviz) ...")
     ok = wait_req_success(client)
@@ -466,7 +502,7 @@ def follow_object_demo(client: NavActionClient, args):
     object_type = args[0]
   if len(args) > 1:
     object_id = int(args[1])
-  accepted = client.req_follow_object(object_type, object_id)
+  accepted = client.req_follow_object(object_type, object_id, feedback_cb=_my_nav_fb_cb)
   if accepted:
     print(
         "Please provide the object pose or the goal pose externally (e.g. from rviz) ..."
@@ -487,7 +523,7 @@ def dock_to_station_demo(client: NavActionClient, args):
     station_type = args[0]
   if len(args) > 1:
     station_id = int(args[1])
-  accepted = client.req_dock_to_station(station_type, station_id)
+  accepted = client.req_dock_to_station(station_type, station_id, feedback_cb=_my_nav_fb_cb)
   if accepted:
     print(
         "Please provide the station pose or the goal pose externally (e.g. from rviz) ..."
